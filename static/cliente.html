@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Catálogo Digital de Clientes | Cerámica, Termos y Decoración</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <style>
+    /* Estilos específicos de la tienda de clientes */
+    .cart-drawer-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.6);
+      backdrop-filter: blur(4px);
+      z-index: 1000;
+      display: none;
+      justify-content: flex-end;
+    }
+    .cart-drawer-overlay.open {
+      display: flex;
+    }
+    .cart-drawer {
+      background: white;
+      width: 100%;
+      max-width: 480px;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -5px 0 25px rgba(0,0,0,0.15);
+      animation: slideLeft 0.25s ease-out;
+    }
+    @keyframes slideLeft {
+      from { transform: translateX(100%); }
+      to { transform: translateX(0); }
+    }
+    .cart-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .cart-body {
+      padding: 20px 24px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .cart-footer {
+      padding: 20px 24px;
+      background: #f8fafc;
+      border-top: 1px solid var(--border);
+    }
+    .cart-item {
+      display: flex;
+      gap: 14px;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+      align-items: center;
+    }
+    .cart-item-img {
+      width: 56px;
+      height: 56px;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid var(--border);
+    }
+    .cart-item-info {
+      flex: 1;
+    }
+    .qty-controls {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: white;
+    }
+    .qty-btn {
+      background: none;
+      border: none;
+      width: 28px;
+      height: 28px;
+      cursor: pointer;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qty-btn:hover {
+      background: #f1f5f9;
+    }
+    .qty-val {
+      width: 32px;
+      text-align: center;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .pill-filter {
+      display: inline-block;
+      padding: 8px 16px;
+      border-radius: 20px;
+      background: white;
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .pill-filter:hover {
+      border-color: var(--primary);
+    }
+    .pill-filter.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+    .stock-badge-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 12px;
+    }
+    .badge-ok { background: #ecfdf5; color: #047857; }
+    .badge-warn { background: #fffbeb; color: #b45309; }
+    .badge-out { background: #fef2f2; color: #dc2626; }
+  </style>
+</head>
+<body>
+
+  <!-- Encabezado Cliente -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand-box">
+        <div class="brand-icon" style="background: linear-gradient(135deg, #059669, #10b981);">✨</div>
+        <div>
+          <div class="brand-title">Catálogo Oficial de Productos</div>
+          <div class="brand-subtitle">Cerámica Fina, Termos y Decoración China</div>
+        </div>
+      </div>
+      <div class="nav-links">
+        <button class="btn btn-outline btn-sm" onclick="openTrackingModal()">🔍 Rastrear Pedido</button>
+        <button class="btn btn-secondary btn-sm" onclick="loadCatalog()">🔄 Actualizar Catálogo</button>
+        <button class="btn btn-primary" onclick="openCart()">
+          🛒 Mi Pedido (<span id="cart-count">0</span>) - <strong id="cart-total-badge">$0.00</strong>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+
+    <!-- Hero / Banner de Bienvenida -->
+    <div class="client-hero">
+      <h1>Existencias en Tiempo Real</h1>
+      <p>Explora nuestras colecciones exclusivas de importación. Todos los productos muestran existencias reales disponibles para compra inmediata.</p>
+    </div>
+
+    <!-- Barra de Filtros y Búsqueda -->
+    <div style="margin-bottom: 24px; display: flex; flex-direction: column; gap: 14px;">
+      <div class="search-input-wrapper" style="max-width: 100%;">
+        <span class="search-icon">🔍</span>
+        <input type="text" id="client-search" placeholder="Buscar tazas, termos, adornos, floreros o código..." oninput="filterCatalog()">
+      </div>
+      <div id="category-pills" style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <span class="pill-filter active" onclick="selectCategory('all', this)">Todos los Productos</span>
+      </div>
+    </div>
+
+    <!-- Grid de Productos -->
+    <div class="products-grid" id="catalog-grid">
+      <div style="grid-column: 1/-1; text-align: center; padding: 50px;">Cargando catálogo...</div>
+    </div>
+
+  </main>
+
+  <!-- Drawer Lateral del Carrito de Compra -->
+  <div class="cart-drawer-overlay" id="cart-overlay">
+    <div class="cart-drawer">
+      <div class="cart-header">
+        <h3 style="font-size:1.2rem; font-weight:700;">🛍️ Tu Pedido</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeCart()">✕ Cerrar</button>
+      </div>
+
+      <div class="cart-body" id="cart-items-container">
+        <div style="text-align: center; color: var(--text-muted); padding: 40px 0;">Tu carrito está vacío.</div>
+      </div>
+
+      <div class="cart-footer">
+        <div style="margin-bottom: 16px;">
+          <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:0.9rem; color:var(--text-muted);">
+            <span>Artículos:</span>
+            <span id="summary-items">0 piezas</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:1.3rem; font-weight:800; color:var(--secondary);">
+            <span>Total a Pagar:</span>
+            <span id="summary-total">$0.00 MXN</span>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div class="form-group" style="margin-bottom: 8px;">
+            <label style="font-size:0.8rem;">Nombre del Cliente o Empresa *</label>
+            <input type="text" id="cust-name" class="form-control" placeholder="Ej: Comercializadora López" required>
+          </div>
+          <div class="form-group">
+            <label style="font-size:0.8rem;">Teléfono / WhatsApp *</label>
+            <input type="tel" id="cust-phone" class="form-control" placeholder="Ej: 55 1234 5678" required>
+          </div>
+        </div>
+
+        <button class="btn btn-success" style="width:100%; font-size:1.05rem; padding:14px;" onclick="checkout()">
+          ✅ Confirmar y Realizar Compra
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Éxito de Compra -->
+  <div class="modal-overlay" id="modal-success">
+    <div class="modal-box" style="text-align:center; padding:30px;">
+      <div style="font-size:50px; margin-bottom:12px;">🎉</div>
+      <h2 style="font-size:1.5rem; font-weight:800; color:var(--secondary); margin-bottom:8px;">¡Compra Realizada con Éxito!</h2>
+      <p style="color:var(--text-muted); font-size:0.95rem; margin-bottom:20px;" id="success-msg">
+        Tu pedido ha sido registrado y el inventario general ha sido actualizado automáticamente.
+      </p>
+      
+      <div id="order-details-box" style="background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:16px; text-align:left; font-size:0.88rem; margin-bottom:20px;">
+        <!-- Se llena dinámicamente -->
+      </div>
+
+      <button class="btn btn-primary" style="width:100%; margin-bottom:8px;" onclick="trackOrderFromSuccess()">
+        📦 Ver Seguimiento en Vivo de este Pedido
+      </button>
+      <button class="btn btn-secondary" style="width:100%;" onclick="closeSuccessModal()">
+        Continuar Comprando
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Rastreo de Pedido -->
+  <div class="modal-overlay" id="modal-tracking">
+    <div class="modal-box" style="max-width: 680px; width: 95%;">
+      <div class="modal-header">
+        <h3 style="font-size:1.2rem; font-weight:700;">🔍 Rastrear Estatus de mi Pedido</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeTrackingModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; gap:10px; margin-bottom:20px;">
+          <div class="search-input-wrapper" style="flex:1;">
+            <span class="search-icon">🔎</span>
+            <input type="text" id="track-input" placeholder="Ingresa tu # de pedido (ej: PED-001 o 1) o tu teléfono..." onkeydown="if(event.key==='Enter') searchTracking()">
+          </div>
+          <button class="btn btn-primary" onclick="searchTracking()">Consultar</button>
+        </div>
+
+        <div id="tracking-result-box">
+          <div style="text-align:center; padding:30px; color:var(--text-muted); background:#f8fafc; border-radius:8px;">
+            Ingresa tu número de pedido o teléfono registrado para consultar el estatus en tiempo real.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script>
+    let catalog = [];
+    let cart = {}; // { product_id: { product, quantity } }
+    let activeCategory = 'all';
+    let lastPlacedOrderId = null;
+
+    async function loadCatalog() {
+      try {
+        const res = await fetch('/api/catalog');
+        catalog = await res.json();
+        renderCatalog();
+        loadCategoryPills();
+      } catch (err) {
+        console.error("Error al cargar catálogo:", err);
+      }
+    }
+
+    async function loadCategoryPills() {
+      try {
+        const res = await fetch('/api/categories');
+        const cats = await res.json();
+        const container = document.getElementById('category-pills');
+        container.innerHTML = `<span class="pill-filter ${activeCategory === 'all' ? 'active' : ''}" onclick="selectCategory('all', this)">Todos los Productos</span>`;
+        cats.forEach(c => {
+          container.innerHTML += `<span class="pill-filter ${activeCategory === c ? 'active' : ''}" onclick="selectCategory('${c}', this)">${c}</span>`;
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function selectCategory(cat, el) {
+      activeCategory = cat;
+      document.querySelectorAll('.pill-filter').forEach(p => p.classList.remove('active'));
+      el.classList.add('active');
+      filterCatalog();
+    }
+
+    function filterCatalog() {
+      const q = document.getElementById('client-search').value.toLowerCase().trim();
+      const filtered = catalog.filter(p => {
+        const matchQ = !q || p.name.toLowerCase().includes(q) || p.barcode.includes(q) || (p.description && p.description.toLowerCase().includes(q));
+        const matchCat = activeCategory === 'all' || p.category === activeCategory;
+        return matchQ && matchCat;
+      });
+      renderGrid(filtered);
+    }
+
+    function renderCatalog() {
+      filterCatalog();
+    }
+
+    function renderGrid(items) {
+      const grid = document.getElementById('catalog-grid');
+      if (!items || items.length === 0) {
+        grid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; padding: 60px; color:var(--text-muted);">No se encontraron productos disponibles.</div>';
+        return;
+      }
+
+      grid.innerHTML = items.map(p => {
+        const inCartQty = cart[p.id] ? cart[p.id].quantity : 0;
+        const availableStock = p.total_stock - inCartQty;
+
+        let badgeHtml = '';
+        if (p.total_stock <= 0) {
+          badgeHtml = '<span class="stock-badge-live badge-out">🔴 Agotado</span>';
+        } else if (p.total_stock <= 15) {
+          badgeHtml = `<span class="stock-badge-live badge-warn">⚠️ ¡Últimas ${p.total_stock} piezas disponibles!</span>`;
+        } else {
+          badgeHtml = `<span class="stock-badge-live badge-ok">🟢 En Existencia (${p.total_stock} pzs)</span>`;
+        }
+
+        const isOutOfStock = availableStock <= 0;
+        const imgTag = p.image_url 
+          ? `<img src="${p.image_url}" class="store-card-img" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'300\' height=\'200\'><rect width=\'300\' height=\'200\' fill=\'%23e2e8f0\'/><text x=\'50%\' y=\'50%\' dominant-baseline=\'middle\' text-anchor=\'middle\' font-size=\'36\'>📦</text></svg>'">`
+          : `<div class="store-card-img" style="display:flex;align-items:center;justify-content:center;font-size:48px;">📦</div>`;
+
+        return `
+          <div class="store-card">
+            ${imgTag}
+            <div class="store-card-body">
+              <div class="store-card-category">${p.category}</div>
+              <div class="store-card-title">${p.name}</div>
+              <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:8px;">Código: #${p.barcode}</div>
+              <div class="store-card-desc">${p.description || 'Producto importado de alta calidad.'}</div>
+              
+              <div style="margin-bottom: 12px;">
+                ${badgeHtml}
+              </div>
+
+              <div class="store-card-footer">
+                <div class="store-price">$${Number(p.price).toFixed(2)}</div>
+                <button class="btn btn-primary btn-sm" 
+                        onclick="addToCart(${p.id})" 
+                        ${isOutOfStock ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : ''}>
+                  ${isOutOfStock ? 'Sin Stock' : '+ Agregar al Pedido'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function addToCart(productId) {
+      const prod = catalog.find(p => p.id === productId);
+      if (!prod) return;
+
+      if (!cart[productId]) {
+        cart[productId] = { product: prod, quantity: 0 };
+      }
+
+      if (cart[productId].quantity < prod.total_stock) {
+        cart[productId].quantity++;
+        showToast(`+1 ${prod.name} agregado`, 'success');
+      } else {
+        showToast(`Has alcanzado el límite de existencias de este producto (${prod.total_stock} pzs)`, 'error');
+      }
+
+      updateCartUI();
+      renderCatalog();
+    }
+
+    function changeCartQty(productId, delta) {
+      if (!cart[productId]) return;
+      const item = cart[productId];
+      const newQty = item.quantity + delta;
+
+      if (newQty <= 0) {
+        delete cart[productId];
+      } else if (newQty > item.product.total_stock) {
+        showToast(`Stock máximo disponible: ${item.product.total_stock}`, 'error');
+        return;
+      } else {
+        item.quantity = newQty;
+      }
+
+      updateCartUI();
+      renderCatalog();
+    }
+
+    function updateCartUI() {
+      let totalQty = 0;
+      let totalPrice = 0;
+      const container = document.getElementById('cart-items-container');
+      const keys = Object.keys(cart);
+
+      if (keys.length === 0) {
+        container.innerHTML = '<div style="text-align: center; color: var(--text-muted); padding: 50px 0;">Tu carrito está vacío. Agrega productos del catálogo.</div>';
+      } else {
+        container.innerHTML = keys.map(id => {
+          const item = cart[id];
+          const subtotal = item.quantity * item.product.price;
+          totalQty += item.quantity;
+          totalPrice += subtotal;
+
+          const imgUrl = item.product.image_url || '';
+
+          return `
+            <div class="cart-item">
+              <img src="${imgUrl}" class="cart-item-img" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'56\' height=\'56\'><rect width=\'56\' height=\'56\' fill=\'%23e2e8f0\'/></svg>'">
+              <div class="cart-item-info">
+                <div style="font-weight:600; font-size:0.9rem; line-height:1.2; margin-bottom:4px;">${item.product.name}</div>
+                <div style="font-size:0.85rem; color:var(--text-muted);">$${Number(item.product.price).toFixed(2)} c/u</div>
+              </div>
+              <div class="qty-controls">
+                <button class="qty-btn" onclick="changeCartQty(${id}, -1)">−</button>
+                <span class="qty-val">${item.quantity}</span>
+                <button class="qty-btn" onclick="changeCartQty(${id}, 1)">+</button>
+              </div>
+              <div style="font-weight:700; font-size:0.95rem; min-width:70px; text-align:right;">
+                $${subtotal.toFixed(2)}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      document.getElementById('cart-count').innerText = totalQty;
+      document.getElementById('cart-total-badge').innerText = '$' + totalPrice.toFixed(2);
+      document.getElementById('summary-items').innerText = totalQty + ' piezas';
+      document.getElementById('summary-total').innerText = '$' + totalPrice.toLocaleString('es-MX', {minimumFractionDigits: 2}) + ' MXN';
+    }
+
+    function openCart() {
+      document.getElementById('cart-overlay').classList.add('open');
+    }
+
+    function closeCart() {
+      document.getElementById('cart-overlay').classList.remove('open');
+    }
+
+    async function checkout() {
+      const keys = Object.keys(cart);
+      if (keys.length === 0) {
+        showToast('El carrito está vacío', 'error');
+        return;
+      }
+
+      const custName = document.getElementById('cust-name').value.trim();
+      const custPhone = document.getElementById('cust-phone').value.trim();
+
+      if (!custName) {
+        alert('Por favor escribe tu nombre o el de tu empresa.');
+        document.getElementById('cust-name').focus();
+        return;
+      }
+
+      const payload = {
+        customer_name: custName,
+        customer_phone: custPhone,
+        items: keys.map(id => ({
+          product_id: parseInt(id),
+          quantity: cart[id].quantity
+        }))
+      };
+
+      try {
+        const res = await fetch('/api/checkout', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+
+        if (result.success) {
+          // Mostrar comprobante
+          let detailsHtml = `
+            <div><strong>Orden #:</strong> ${result.order_id}</div>
+            <div><strong>Cliente:</strong> ${result.customer_name}</div>
+            <div><strong>Total pagado:</strong> $${result.total.toFixed(2)} MXN</div>
+            <div style="margin-top:10px; font-weight:600; color:var(--primary);">Detalle de surtido automático por bodega:</div>
+            <ul style="margin-left: 20px; margin-top: 5px;">
+          `;
+          result.deductions.forEach(d => {
+            detailsHtml += `<li>${d.product_name}: <strong>${d.deducted} pzs</strong> descontadas del <strong>Almacén ${d.warehouse_id}</strong></li>`;
+          });
+          detailsHtml += `</ul>`;
+
+          lastPlacedOrderId = result.order_id;
+          document.getElementById('order-details-box').innerHTML = detailsHtml;
+          closeCart();
+          document.getElementById('modal-success').classList.add('open');
+
+          // Vaciar carrito
+          cart = {};
+          updateCartUI();
+          document.getElementById('cust-name').value = '';
+          document.getElementById('cust-phone').value = '';
+
+          // Recargar catálogo para ver el stock actualizado al instante
+          await loadCatalog();
+        } else {
+          alert('No se pudo procesar la compra: ' + result.error);
+        }
+      } catch (err) {
+        alert('Error de red al procesar el pedido.');
+      }
+    }
+
+    function closeSuccessModal() {
+      document.getElementById('modal-success').classList.remove('open');
+    }
+
+    // ==================== FUNCIONES DE RASTREO PARA EL CLIENTE ====================
+    function openTrackingModal(prefillId=null) {
+      const modal = document.getElementById('modal-tracking');
+      modal.classList.add('open');
+      const input = document.getElementById('track-input');
+      if (prefillId) {
+        input.value = prefillId;
+        searchTracking();
+      } else {
+        input.focus();
+      }
+    }
+
+    function closeTrackingModal() {
+      document.getElementById('modal-tracking').classList.remove('open');
+    }
+
+    function trackOrderFromSuccess() {
+      closeSuccessModal();
+      if (lastPlacedOrderId) {
+        openTrackingModal(lastPlacedOrderId);
+      } else {
+        openTrackingModal();
+      }
+    }
+
+    async function searchTracking() {
+      const input = document.getElementById('track-input').value.trim();
+      const resultBox = document.getElementById('tracking-result-box');
+
+      if (!input) {
+        resultBox.innerHTML = '<div style="text-align:center; padding:20px; color:#dc2626;">Por favor ingresa un número de pedido o teléfono.</div>';
+        return;
+      }
+
+      resultBox.innerHTML = '<div style="text-align:center; padding:30px; color:var(--text-muted);">Consultando estatus en tiempo real...</div>';
+
+      try {
+        const res = await fetch(`/api/order/track?id=${encodeURIComponent(input)}`);
+        if (!res.ok) {
+          resultBox.innerHTML = `
+            <div style="text-align:center; padding:30px; background:#fef2f2; border-radius:8px; border:1px solid #fecaca; color:#dc2626;">
+              <div style="font-size:32px; margin-bottom:8px;">❌</div>
+              <strong>No se encontró ningún pedido con ese identificador.</strong>
+              <p style="font-size:0.85rem; margin-top:4px; color:#991b1b;">Revisa que tu número de orden (ej: PED-001 o 1) o tu número de teléfono coincidan con los de tu compra.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const data = await res.json();
+        renderTrackingResult(data);
+      } catch (err) {
+        resultBox.innerHTML = '<div style="text-align:center; padding:20px; color:#dc2626;">Error de red al consultar el estatus.</div>';
+      }
+    }
+
+    function renderTrackingResult(order) {
+      const resultBox = document.getElementById('tracking-result-box');
+      const sInfo = order.status_info;
+
+      // Línea de tiempo visual horizontal (5 pasos)
+      const stepperHtml = order.timeline.map(st => {
+        let stateClass = '';
+        if (st.completed && !st.current) stateClass = 'completed';
+        else if (st.current) stateClass = 'current';
+
+        return `
+          <div class="step-item ${stateClass}">
+            <div class="step-icon-box">
+              ${st.completed && !st.current ? '✓' : st.icon}
+            </div>
+            <div class="step-title">${st.label}</div>
+            <div class="step-desc">${st.description}</div>
+            ${st.timestamp ? `<div class="step-time">${st.timestamp.slice(11, 16)} hrs</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      // Tabla de productos del pedido
+      const itemsHtml = order.items.map(it => `
+        <tr>
+          <td><strong>${it.product_name}</strong> <span class="product-barcode">#${it.barcode}</span></td>
+          <td style="text-align:center; font-weight:700;">${it.quantity} pzs</td>
+          <td style="text-align:right;">$${Number(it.unit_price).toFixed(2)}</td>
+          <td style="text-align:right; font-weight:700;">$${Number(it.subtotal).toFixed(2)}</td>
+        </tr>
+      `).join('');
+
+      resultBox.innerHTML = `
+        <div style="background:#ffffff; border:1px solid var(--border); border-radius:12px; padding:20px; box-shadow:var(--shadow);">
+          <!-- Encabezado de la Orden -->
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px; flex-wrap:wrap; gap:10px; border-bottom:1px solid var(--border); padding-bottom:14px;">
+            <div>
+              <span style="font-size:1.3rem; font-weight:800; color:var(--secondary); font-family:monospace;">${order.code}</span>
+              <div style="font-size:0.85rem; color:var(--text-muted); margin-top:2px;">Cliente: <strong>${order.customer_name}</strong> | Fecha: ${order.created_at}</div>
+            </div>
+            <span class="status-badge ${sInfo.badge_class}" style="font-size:0.95rem; padding:6px 14px;">
+              ${sInfo.icon} ${sInfo.label}
+            </span>
+          </div>
+
+          <!-- Stepper Visual de Progreso -->
+          <div class="tracking-stepper">
+            ${stepperHtml}
+          </div>
+
+          <!-- Historial detallado de actualizaciones -->
+          <div style="margin-top:24px; background:#f8fafc; border-radius:8px; padding:14px; border:1px solid var(--border);">
+            <div style="font-weight:700; font-size:0.9rem; margin-bottom:10px; color:var(--secondary);">📜 Bitácora de Actualizaciones del Pedido:</div>
+            <div class="timeline-vertical">
+              ${order.logs.map(l => `
+                <div class="tv-item completed">
+                  <div class="tv-title">${l.notes || l.status}</div>
+                  <div class="tv-time">Hora: ${l.created_at}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Resumen de Productos -->
+          <div style="margin-top:20px;">
+            <div style="font-weight:700; font-size:0.9rem; margin-bottom:8px;">📦 Artículos en tu pedido:</div>
+            <table class="order-items-table">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th style="text-align:center;">Cantidad</th>
+                  <th style="text-align:right;">Precio</th>
+                  <th style="text-align:right;">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsHtml}
+              </tbody>
+            </table>
+            <div style="text-align:right; font-size:1.15rem; font-weight:800; color:var(--secondary); margin-top:8px;">
+              Total: $${Number(order.total).toLocaleString('es-MX', {minimumFractionDigits: 2})} MXN
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function showToast(msg, type='success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.innerText = msg;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.remove();
+      }, 3000);
+    }
+
+    window.onload = loadCatalog;
+  </script>
+</body>
+</html>

@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel de Administración y Bodega | Inventario Multi-Almacén</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <!-- Encabezado Principal -->
+  <header class="app-header">
+    <div class="header-container">
+      <div class="brand-box">
+        <div class="brand-icon">📦</div>
+        <div>
+          <div class="brand-title">Control de Inventario & Bodegas</div>
+          <div class="brand-subtitle">Importadora de Cerámica, Termos y Decoración</div>
+        </div>
+      </div>
+      <div class="nav-links">
+        <button class="btn btn-secondary btn-sm" onclick="loadAllData()">🔄 Actualizar</button>
+        <a href="/tienda" target="_blank" class="btn btn-primary btn-sm">
+          🛒 Ver Catálogo de Clientes ↗
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- Barra de Pestañas de Navegación -->
+  <nav class="tabs-bar">
+    <div class="tabs-container">
+      <button class="tab-btn active" onclick="switchTab('general')">
+        📊 Inventario General (Consolidado)
+      </button>
+      <button class="tab-btn" onclick="switchTab('pedidos')" id="tab-btn-pedidos">
+        🛍️ Gestión de Pedidos <span id="orders-badge-count" style="background:#ef4444; color:white; border-radius:10px; padding:2px 7px; font-size:0.75rem; margin-left:4px; display:none;">0</span>
+      </button>
+      <button class="tab-btn" onclick="switchTab('por-almacen')">
+        🏬 Vista por Almacén (1, 2 y 3)
+      </button>
+      <button class="tab-btn" onclick="switchTab('recepcion')">
+        📥 Altas / Recepción Bodega
+      </button>
+      <button class="tab-btn" onclick="switchTab('traspasos')">
+        🔄 Traspasos entre Almacenes
+      </button>
+      <button class="tab-btn" onclick="switchTab('kardex')">
+        📜 Kardex / Movimientos
+      </button>
+    </div>
+  </nav>
+
+  <!-- Contenido Principal -->
+  <main class="main-content">
+
+    <!-- ==================== PESTAÑA 1: INVENTARIO GENERAL ==================== -->
+    <section id="tab-general" class="tab-content">
+      <!-- Tarjetas de Métricas -->
+      <div class="metrics-grid">
+        <div class="metric-card">
+          <div class="metric-icon blue">🏷️</div>
+          <div>
+            <div class="metric-val" id="metric-skus">0</div>
+            <div class="metric-label">Modelos / SKUs Registrados</div>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-icon green">📦</div>
+          <div>
+            <div class="metric-val" id="metric-units">0</div>
+            <div class="metric-label">Unidades Totales en Existencia</div>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-icon purple">💰</div>
+          <div>
+            <div class="metric-val" id="metric-value">$0.00</div>
+            <div class="metric-label">Valor Total del Inventario</div>
+          </div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-icon amber">🛍️</div>
+          <div>
+            <div class="metric-val" id="metric-orders">0</div>
+            <div class="metric-label">Compras Realizadas por Clientes</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Distribución en los 3 Almacenes -->
+      <div class="warehouse-pills">
+        <span style="font-size:0.88rem; font-weight:600; color:var(--text-muted);">Existencias Físicas:</span>
+        <span class="warehouse-badge badge-w1" id="badge-w1">Almacén 1: 0 pzs</span>
+        <span class="warehouse-badge badge-w2" id="badge-w2">Almacén 2: 0 pzs</span>
+        <span class="warehouse-badge badge-w3" id="badge-w3">Almacén 3: 0 pzs</span>
+      </div>
+
+      <!-- Barra de Filtros y Búsqueda -->
+      <div class="filter-card">
+        <div class="search-input-wrapper">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Buscar por código de barras, nombre o descripción..." oninput="filterTable()">
+        </div>
+        <select id="filter-category" class="filter-select" onchange="filterTable()">
+          <option value="all">Todas las Categorías</option>
+        </select>
+        <button class="btn btn-secondary btn-sm" onclick="exportToCSV()">📥 Exportar Excel/CSV</button>
+      </div>
+
+      <!-- Tabla de Inventario General -->
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="data-table" id="inventory-table">
+            <thead>
+              <tr>
+                <th>Producto / Código</th>
+                <th>Categoría</th>
+                <th style="text-align:center;">Almacén 1</th>
+                <th style="text-align:center;">Almacén 2</th>
+                <th style="text-align:center;">Almacén 3</th>
+                <th style="text-align:center;">Stock Total (Consolidado)</th>
+                <th>Precio Venta</th>
+                <th style="text-align:right;">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-tbody">
+              <tr><td colspan="8" style="text-align:center; padding:30px;">Cargando inventario...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA: GESTIÓN Y SEGUIMIENTO DE PEDIDOS ==================== -->
+    <section id="tab-pedidos" class="tab-content" style="display: none;">
+      <div class="filter-card" style="justify-content: space-between;">
+        <div style="flex: 1; min-width: 280px;" class="search-input-wrapper">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="order-search-input" placeholder="Buscar por cliente, teléfono o # de pedido..." oninput="filterOrders()">
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button class="btn btn-primary btn-sm status-filter-btn" data-status="all" onclick="filterOrdersByStatus('all', this)">Todos</button>
+          <button class="btn btn-secondary btn-sm status-filter-btn" data-status="CONFIRMADO" onclick="filterOrdersByStatus('CONFIRMADO', this)">📝 Confirmados</button>
+          <button class="btn btn-secondary btn-sm status-filter-btn" data-status="EMPACADO" onclick="filterOrdersByStatus('EMPACADO', this)">📦 Empacados</button>
+          <button class="btn btn-secondary btn-sm status-filter-btn" data-status="CON_REPARTIDOR" onclick="filterOrdersByStatus('CON_REPARTIDOR', this)">🛵 Con Repartidor</button>
+          <button class="btn btn-secondary btn-sm status-filter-btn" data-status="EN_CAMINO" onclick="filterOrdersByStatus('EN_CAMINO', this)">🚚 En Camino</button>
+          <button class="btn btn-secondary btn-sm status-filter-btn" data-status="ENTREGADO" onclick="filterOrdersByStatus('ENTREGADO', this)">✅ Entregados</button>
+          <button class="btn btn-outline btn-sm" onclick="loadOrders()">🔄 Actualizar</button>
+        </div>
+      </div>
+
+      <div id="orders-list-container">
+        <div style="text-align:center; padding:40px; background:white; border-radius:var(--radius); border:1px solid var(--border); color:var(--text-muted);">
+          Cargando pedidos...
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 2: VISTA POR ALMACÉN ==================== -->
+    <section id="tab-por-almacen" class="tab-content" style="display: none;">
+      <div class="filter-card" style="justify-content: space-between;">
+        <div style="display:flex; gap:10px; align-items:center;">
+          <label style="font-weight:600;">Seleccionar Almacén:</label>
+          <button class="btn btn-primary btn-sm" id="btn-alm-1" onclick="selectWarehouseView(1)">Almacén 1</button>
+          <button class="btn btn-secondary btn-sm" id="btn-alm-2" onclick="selectWarehouseView(2)">Almacén 2</button>
+          <button class="btn btn-secondary btn-sm" id="btn-alm-3" onclick="selectWarehouseView(3)">Almacén 3</button>
+        </div>
+        <div id="warehouse-view-summary" style="font-weight:600; color:var(--primary);">
+          Mostrando existencias del Almacén 1
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Producto / Código</th>
+                <th>Categoría</th>
+                <th style="text-align:center;">Stock Físico en este Almacén</th>
+                <th>Precio</th>
+                <th style="text-align:right;">Acciones Rápidas</th>
+              </tr>
+            </thead>
+            <tbody id="warehouse-tbody">
+              <tr><td colspan="5" style="text-align:center; padding:30px;">Cargando...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 3: ALTAS / RECEPCIÓN BODEGA ==================== -->
+    <section id="tab-recepcion" class="tab-content" style="display: none;">
+      <div class="form-card">
+        <div class="form-title">📥 Recepción de Mercancía en Bodega</div>
+        <div class="form-subtitle">
+          Usa tu pistola lectora de código de barras o escribe el código y presiona Enter para buscar o dar de alta el producto.
+        </div>
+
+        <form id="form-stock-in" onsubmit="handleStockIn(event)">
+          <div class="form-group" style="margin-bottom: 20px;">
+            <label>Código de Barras (Escanea con la pistola o teclea):</label>
+            <input type="text" id="in-barcode" class="form-control barcode-highlight" 
+                   placeholder="Ej: 7501001001" required autofocus onchange="lookupBarcode(this.value)">
+            <span id="barcode-status" style="font-size:0.82rem; margin-top:4px;"></span>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Nombre del Producto:</label>
+              <input type="text" id="in-name" class="form-control" placeholder="Ej: Taza Cerámica Marmolada" required>
+            </div>
+            <div class="form-group">
+              <label>Categoría:</label>
+              <input type="text" id="in-category" class="form-control" placeholder="Ej: Cerámica / Tazas, Termos, etc." required list="categories-list">
+              <datalist id="categories-list"></datalist>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Almacén de Destino:</label>
+              <select id="in-warehouse" class="form-control" style="font-weight:600;">
+                <option value="1">Almacén 1</option>
+                <option value="2">Almacén 2</option>
+                <option value="3">Almacén 3</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Cantidad que Ingresa (Piezas):</label>
+              <input type="number" id="in-qty" class="form-control" min="1" value="50" required style="font-weight:700;">
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Precio de Venta ($ MXN):</label>
+              <input type="number" id="in-price" class="form-control" step="0.5" placeholder="125.00" required>
+            </div>
+            <div class="form-group">
+              <label>Costo de Importación ($ MXN - opcional):</label>
+              <input type="number" id="in-cost" class="form-control" step="0.5" placeholder="42.00">
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 20px;">
+            <label>Referencia o Nota (Opcional):</label>
+            <input type="text" id="in-ref" class="form-control" placeholder="Ej: Contenedor China Diciembre, Factura #405, etc.">
+          </div>
+
+          <div class="form-group" style="margin-bottom: 24px;">
+            <label>URL de Imagen (Opcional para que se vea en el catálogo de clientes):</label>
+            <input type="url" id="in-image" class="form-control" placeholder="https://...">
+          </div>
+
+          <div style="display:flex; justify-content: flex-end; gap:12px;">
+            <button type="reset" class="btn btn-secondary">Limpiar Formulario</button>
+            <button type="submit" class="btn btn-success" style="font-size:1rem; padding:12px 24px;">
+              ✅ Registrar Entrada de Mercancía
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 4: TRASPASOS ==================== -->
+    <section id="tab-traspasos" class="tab-content" style="display: none;">
+      <div class="form-card">
+        <div class="form-title">🔄 Traspaso de Mercancía entre Almacenes</div>
+        <div class="form-subtitle">Mueve existencias de una bodega a otra sin afectar el inventario general consolidado.</div>
+
+        <form id="form-transfer" onsubmit="handleTransfer(event)">
+          <div class="form-group" style="margin-bottom: 18px;">
+            <label>Seleccionar Producto a Mover:</label>
+            <select id="transfer-product" class="form-control" required onchange="updateTransferStocksPreview()">
+              <option value="">Selecciona un producto...</option>
+            </select>
+            <div id="transfer-stock-hint" style="font-size:0.85rem; color:var(--text-muted); margin-top:6px;"></div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Almacén de Origen (De donde sale):</label>
+              <select id="transfer-from" class="form-control" required onchange="updateTransferStocksPreview()">
+                <option value="1">Almacén 1</option>
+                <option value="2">Almacén 2</option>
+                <option value="3">Almacén 3</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Almacén de Destino (A donde llega):</label>
+              <select id="transfer-to" class="form-control" required>
+                <option value="2" selected>Almacén 2</option>
+                <option value="1">Almacén 1</option>
+                <option value="3">Almacén 3</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-bottom: 24px;">
+            <label>Cantidad de Piezas a Traspasar:</label>
+            <input type="number" id="transfer-qty" class="form-control" min="1" value="10" required>
+          </div>
+
+          <div style="display:flex; justify-content: flex-end;">
+            <button type="submit" class="btn btn-primary" style="font-size:1rem; padding:12px 24px;">
+              🔄 Ejecutar Traspaso Inmediato
+            </button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== PESTAÑA 5: KARDEX / MOVIMIENTOS ==================== -->
+    <section id="tab-kardex" class="tab-content" style="display: none;">
+      <div class="table-card">
+        <div style="padding:18px 24px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center;">
+          <div>
+            <div style="font-weight:700; font-size:1.1rem;">Historial de Movimientos (Kardex)</div>
+            <div style="font-size:0.85rem; color:var(--text-muted);">Auditoría en tiempo real de entradas, traspasos y ventas de clientes.</div>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="loadKardex()">Actualizar Historial</button>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Fecha / Hora</th>
+                <th>Tipo de Movimiento</th>
+                <th>Producto</th>
+                <th>Almacén</th>
+                <th style="text-align:center;">Cantidad</th>
+                <th>Referencia</th>
+              </tr>
+            </thead>
+            <tbody id="kardex-tbody">
+              <tr><td colspan="6" style="text-align:center; padding:30px;">Cargando historial...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Modal Entrada Rápida -->
+  <div class="modal-overlay" id="modal-quick-in">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="quick-in-title">Entrada Rápida</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-quick-in')">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="quick-in-barcode">
+        <div class="form-group" style="margin-bottom:14px;">
+          <label>Almacén receptor:</label>
+          <select id="quick-in-warehouse" class="form-control">
+            <option value="1">Almacén 1</option>
+            <option value="2">Almacén 2</option>
+            <option value="3">Almacén 3</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Cantidad de piezas a sumar:</label>
+          <input type="number" id="quick-in-qty" class="form-control" min="1" value="20" required>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('modal-quick-in')">Cancelar</button>
+        <button class="btn btn-success" onclick="submitQuickIn()">+ Agregar Existencias</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Actualizar Estatus de Pedido -->
+  <div class="modal-overlay" id="modal-order-status">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-order-title">Actualizar Estatus de Pedido</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('modal-order-status')">✕</button>
+      </div>
+      <form onsubmit="submitOrderStatusModal(event)">
+        <div class="modal-body">
+          <input type="hidden" id="edit-order-id">
+          <div style="margin-bottom: 14px; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border);">
+            <div id="edit-order-info" style="font-weight:700; color:var(--secondary);"></div>
+            <div id="edit-order-customer" style="font-size:0.85rem; color:var(--text-muted); margin-top:2px;"></div>
+          </div>
+
+          <div class="form-group" style="margin-bottom:16px;">
+            <label>Nuevo Estatus:</label>
+            <select id="edit-order-status" class="form-control" style="font-weight:600;">
+              <option value="CONFIRMADO">📝 1. Pedido confirmado</option>
+              <option value="EMPACADO">📦 2. Empacado</option>
+              <option value="CON_REPARTIDOR">🛵 3. El repartidor ya cuenta con tu pedido</option>
+              <option value="EN_CAMINO">🚚 4. Pedido en camino</option>
+              <option value="ENTREGADO">🎉 5. Pedido entregado</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Nota o Detalle de Seguimiento (Opcional):</label>
+            <input type="text" id="edit-order-notes" class="form-control" placeholder="Ej: Empacado por Bodega 2, Paquete con plástico burbuja, etc.">
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-order-status')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar y Notificar Estatus</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- Lógica JavaScript -->
+  <script>
+    let inventoryData = [];
+    let allOrders = [];
+    let currentWarehouseView = 1;
+    let orderStatusFilter = 'all';
+
+    async function loadAllData() {
+      await Promise.all([loadMetrics(), loadInventory(), loadCategories(), loadOrders()]);
+    }
+
+    async function loadMetrics() {
+      try {
+        const res = await fetch('/api/metrics');
+        const data = await res.json();
+        document.getElementById('metric-skus').innerText = data.total_skus;
+        document.getElementById('metric-units').innerText = data.total_units.toLocaleString();
+        document.getElementById('metric-value').innerText = '$' + data.total_value.toLocaleString('es-MX', {minimumFractionDigits: 2});
+        document.getElementById('metric-orders').innerText = data.total_orders;
+
+        document.getElementById('badge-w1').innerText = `Almacén 1: ${data.alm_1_units.toLocaleString()} pzs`;
+        document.getElementById('badge-w2').innerText = `Almacén 2: ${data.alm_2_units.toLocaleString()} pzs`;
+        document.getElementById('badge-w3').innerText = `Almacén 3: ${data.alm_3_units.toLocaleString()} pzs`;
+      } catch (err) {
+        console.error("Error al cargar métricas:", err);
+      }
+    }
+
+    async function loadInventory() {
+      try {
+        const res = await fetch('/api/inventory');
+        inventoryData = await res.json();
+        renderTable(inventoryData);
+        populateTransferSelect(inventoryData);
+        if (document.getElementById('tab-por-almacen').style.display !== 'none') {
+          renderWarehouseTable();
+        }
+      } catch (err) {
+        console.error("Error al cargar inventario:", err);
+      }
+    }
+
+    async function loadCategories() {
+      try {
+        const res = await fetch('/api/categories');
+        const cats = await res.json();
+        const sel = document.getElementById('filter-category');
+        const datalist = document.getElementById('categories-list');
+        sel.innerHTML = '<option value="all">Todas las Categorías</option>';
+        datalist.innerHTML = '';
+        cats.forEach(c => {
+          sel.innerHTML += `<option value="${c}">${c}</option>`;
+          datalist.innerHTML += `<option value="${c}">`;
+        });
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function renderTable(items) {
+      const tbody = document.getElementById('inventory-tbody');
+      if (!items || items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px;">No hay productos registrados con ese criterio.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = items.map(p => {
+        let badgeClass = 'stock-high';
+        if (p.total_stock <= 0) badgeClass = 'stock-low';
+        else if (p.total_stock < p.min_stock) badgeClass = 'stock-medium';
+
+        const imgTag = p.image_url 
+          ? `<img src="${p.image_url}" class="product-img" onerror="this.src='data:image/svg+xml;utf8,<svg xmlns=\'http://www.w3.org/2000/svg\' width=\'48\' height=\'48\'><rect width=\'48\' height=\'48\' fill=\'%23e2e8f0\'/><text x=\'50%\' y=\'50%\' dominant-baseline=\'middle\' text-anchor=\'middle\' font-size=\'20\'>📦</text></svg>'">` 
+          : `<div class="product-img" style="display:flex;align-items:center;justify-content:center;font-size:20px;">📦</div>`;
+
+        return `
+          <tr>
+            <td>
+              <div class="product-cell">
+                ${imgTag}
+                <div>
+                  <div style="font-weight:600; color:var(--secondary);">${p.name}</div>
+                  <span class="product-barcode">#${p.barcode}</span>
+                </div>
+              </div>
+            </td>
+            <td><span style="font-size:0.85rem; color:var(--text-muted);">${p.category}</span></td>
+            <td style="text-align:center; font-weight:600; color:#1d4ed8;">${p.stock_alm_1}</td>
+            <td style="text-align:center; font-weight:600; color:#15803d;">${p.stock_alm_2}</td>
+            <td style="text-align:center; font-weight:600; color:#7e22ce;">${p.stock_alm_3}</td>
+            <td style="text-align:center;">
+              <span class="stock-total-badge ${badgeClass}">${p.total_stock} pzs</span>
+            </td>
+            <td style="font-weight:700;">$${Number(p.price).toFixed(2)}</td>
+            <td style="text-align:right;">
+              <button class="btn btn-outline btn-sm" onclick="openQuickIn('${p.barcode}', '${p.name}')">+ Entrada</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function filterTable() {
+      const q = document.getElementById('search-input').value.toLowerCase().trim();
+      const cat = document.getElementById('filter-category').value;
+
+      const filtered = inventoryData.filter(p => {
+        const matchQ = !q || p.name.toLowerCase().includes(q) || p.barcode.includes(q) || (p.description && p.description.toLowerCase().includes(q));
+        const matchCat = cat === 'all' || p.category === cat;
+        return matchQ && matchCat;
+      });
+
+      renderTable(filtered);
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach(el => el.style.display = 'none');
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+
+      const target = document.getElementById('tab-' + tabId);
+      if (target) target.style.display = 'block';
+
+      event.currentTarget.classList.add('active');
+
+      if (tabId === 'kardex') loadKardex();
+      if (tabId === 'pedidos') loadOrders();
+      if (tabId === 'por-almacen') renderWarehouseTable();
+      if (tabId === 'recepcion') document.getElementById('in-barcode').focus();
+    }
+
+    function selectWarehouseView(wId) {
+      currentWarehouseView = wId;
+      [1, 2, 3].forEach(i => {
+        const btn = document.getElementById(`btn-alm-${i}`);
+        if (i === wId) {
+          btn.className = 'btn btn-primary btn-sm';
+        } else {
+          btn.className = 'btn btn-secondary btn-sm';
+        }
+      });
+      document.getElementById('warehouse-view-summary').innerText = `Mostrando existencias del Almacén ${wId}`;
+      renderWarehouseTable();
+    }
+
+    function renderWarehouseTable() {
+      const tbody = document.getElementById('warehouse-tbody');
+      const wKey = `stock_alm_${currentWarehouseView}`;
+
+      const items = inventoryData.map(p => ({
+        ...p,
+        current_w_stock: p[wKey] || 0
+      })).filter(p => p.current_w_stock > 0);
+
+      if (items.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding:30px;">No hay productos con existencias en Almacén ${currentWarehouseView}.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = items.map(p => `
+        <tr>
+          <td>
+            <div style="font-weight:600;">${p.name}</div>
+            <span class="product-barcode">#${p.barcode}</span>
+          </td>
+          <td>${p.category}</td>
+          <td style="text-align:center; font-size:1.1rem; font-weight:700;">
+            <span class="stock-total-badge stock-high">${p.current_w_stock} piezas</span>
+          </td>
+          <td style="font-weight:600;">$${Number(p.price).toFixed(2)}</td>
+          <td style="text-align:right;">
+            <button class="btn btn-outline btn-sm" onclick="prepareTransferFrom(${p.id}, ${currentWarehouseView})">Mover a otro almacén</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    async function lookupBarcode(barcode) {
+      if (!barcode.trim()) return;
+      const statusEl = document.getElementById('barcode-status');
+      statusEl.innerHTML = 'Buscando producto...';
+      try {
+        const res = await fetch(`/api/product/barcode/${encodeURIComponent(barcode.trim())}`);
+        if (res.ok) {
+          const p = await res.json();
+          document.getElementById('in-name').value = p.name;
+          document.getElementById('in-category').value = p.category;
+          document.getElementById('in-price').value = p.price;
+          document.getElementById('in-cost').value = p.cost || '';
+          document.getElementById('in-image').value = p.image_url || '';
+          statusEl.innerHTML = `<span style="color:var(--success); font-weight:600;">✓ Producto existente: ${p.name}</span>`;
+          document.getElementById('in-qty').focus();
+        } else {
+          statusEl.innerHTML = `<span style="color:var(--primary); font-weight:600;">✨ Nuevo producto detectado. Completa sus datos para darlo de alta.</span>`;
+          document.getElementById('in-name').focus();
+        }
+      } catch (err) {
+        statusEl.innerHTML = '';
+      }
+    }
+
+    async function handleStockIn(e) {
+      e.preventDefault();
+      const payload = {
+        barcode: document.getElementById('in-barcode').value.trim(),
+        name: document.getElementById('in-name').value.trim(),
+        category: document.getElementById('in-category').value.trim(),
+        warehouse_id: parseInt(document.getElementById('in-warehouse').value),
+        quantity: parseInt(document.getElementById('in-qty').value),
+        price: parseFloat(document.getElementById('in-price').value),
+        cost: parseFloat(document.getElementById('in-cost').value) || 0,
+        reference: document.getElementById('in-ref').value.trim(),
+        image_url: document.getElementById('in-image').value.trim()
+      };
+
+      try {
+        const res = await fetch('/api/stock/in', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        if (result.success) {
+          showToast(`¡Entrada registrada! +${payload.quantity} pzs al Almacén ${payload.warehouse_id}`, 'success');
+          document.getElementById('form-stock-in').reset();
+          document.getElementById('barcode-status').innerText = '';
+          document.getElementById('in-barcode').focus();
+          await loadAllData();
+        } else {
+          showToast(`Error: ${result.error}`, 'error');
+        }
+      } catch (err) {
+        showToast('Error de conexión al registrar entrada', 'error');
+      }
+    }
+
+    function populateTransferSelect(products) {
+      const sel = document.getElementById('transfer-product');
+      sel.innerHTML = '<option value="">Selecciona un producto...</option>';
+      products.forEach(p => {
+        sel.innerHTML += `<option value="${p.id}" data-w1="${p.stock_alm_1}" data-w2="${p.stock_alm_2}" data-w3="${p.stock_alm_3}">${p.name} (#${p.barcode})</option>`;
+      });
+    }
+
+    function updateTransferStocksPreview() {
+      const sel = document.getElementById('transfer-product');
+      const hint = document.getElementById('transfer-stock-hint');
+      const fromW = document.getElementById('transfer-from').value;
+      if (!sel.value) {
+        hint.innerText = '';
+        return;
+      }
+      const opt = sel.options[sel.selectedIndex];
+      const stockFrom = opt.getAttribute(`data-w${fromW}`);
+      hint.innerHTML = `Existencia actual en Almacén 1: <strong>${opt.getAttribute('data-w1')}</strong> | Alm 2: <strong>${opt.getAttribute('data-w2')}</strong> | Alm 3: <strong>${opt.getAttribute('data-w3')}</strong>. <br>Disponible en origen seleccionado: <strong style="color:var(--primary);">${stockFrom} piezas</strong>.`;
+    }
+
+    function prepareTransferFrom(prodId, wId) {
+      switchTab('traspasos');
+      document.getElementById('transfer-product').value = prodId;
+      document.getElementById('transfer-from').value = wId;
+      document.getElementById('transfer-to').value = wId === 1 ? 2 : 1;
+      updateTransferStocksPreview();
+    }
+
+    async function handleTransfer(e) {
+      e.preventDefault();
+      const payload = {
+        product_id: parseInt(document.getElementById('transfer-product').value),
+        from_warehouse_id: parseInt(document.getElementById('transfer-from').value),
+        to_warehouse_id: parseInt(document.getElementById('transfer-to').value),
+        quantity: parseInt(document.getElementById('transfer-qty').value)
+      };
+
+      try {
+        const res = await fetch('/api/stock/transfer', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        if (result.success) {
+          showToast(`Traspaso exitoso: ${payload.quantity} piezas de Almacén ${payload.from_warehouse_id} a Almacén ${payload.to_warehouse_id}`, 'success');
+          await loadAllData();
+          updateTransferStocksPreview();
+        } else {
+          showToast(`Error: ${result.error}`, 'error');
+        }
+      } catch (err) {
+        showToast('Error al procesar traspaso', 'error');
+      }
+    }
+
+    async function loadKardex() {
+      const tbody = document.getElementById('kardex-tbody');
+      try {
+        const res = await fetch('/api/movements?limit=60');
+        const rows = await res.json();
+        if (!rows || rows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:30px;">Aún no hay movimientos registrados.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = rows.map(r => {
+          let badge = '<span class="badge-w1">Entrada</span>';
+          let sign = '+';
+          let color = '#059669';
+
+          if (r.movement_type === 'VENTA_CLIENTE') {
+            badge = '<span class="badge-w2" style="background:#fef2f2; color:#dc2626; border-color:#fecaca;">Venta Cliente</span>';
+            sign = '';
+            color = '#dc2626';
+          } else if (r.movement_type.includes('TRASPASO')) {
+            badge = '<span class="badge-w3">Traspaso</span>';
+            sign = r.quantity > 0 ? '+' : '';
+            color = r.quantity > 0 ? '#1d4ed8' : '#64748b';
+          }
+
+          return `
+            <tr>
+              <td style="font-size:0.84rem; color:var(--text-muted);">${r.created_at}</td>
+              <td>${badge}</td>
+              <td><strong>${r.product_name}</strong> <span class="product-barcode">#${r.barcode}</span></td>
+              <td>${r.warehouse_name || 'N/A'}</td>
+              <td style="text-align:center; font-weight:700; color:${color};">${sign}${r.quantity}</td>
+              <td style="font-size:0.85rem; color:#475569;">${r.reference || '-'}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    function openQuickIn(barcode, name) {
+      document.getElementById('quick-in-barcode').value = barcode;
+      document.getElementById('quick-in-title').innerText = `Entrada rápida: ${name}`;
+      document.getElementById('modal-quick-in').classList.add('open');
+      document.getElementById('quick-in-qty').focus();
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    }
+
+    async function submitQuickIn() {
+      const barcode = document.getElementById('quick-in-barcode').value;
+      const wId = parseInt(document.getElementById('quick-in-warehouse').value);
+      const qty = parseInt(document.getElementById('quick-in-qty').value);
+
+      if (qty <= 0) {
+        alert("La cantidad debe ser mayor a 0");
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/stock/in', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            barcode: barcode,
+            warehouse_id: wId,
+            quantity: qty,
+            reference: 'Entrada rápida desde inventario general'
+          })
+        });
+        const result = await res.json();
+        if (result.success) {
+          showToast(`¡Stock actualizado! +${qty} pzs en Almacén ${wId}`, 'success');
+          closeModal('modal-quick-in');
+          await loadAllData();
+        } else {
+          showToast(`Error: ${result.error}`, 'error');
+        }
+      } catch (err) {
+        showToast('Error de red', 'error');
+      }
+    }
+
+    // ==================== GESTIÓN DE PEDIDOS Y ESTATUS ====================
+    async function loadOrders() {
+      try {
+        const res = await fetch('/api/orders');
+        allOrders = await res.json();
+        
+        // Actualizar badge de órdenes activas (no entregadas)
+        const activeOrders = allOrders.filter(o => o.status !== 'ENTREGADO');
+        const badgeEl = document.getElementById('orders-badge-count');
+        if (activeOrders.length > 0) {
+          badgeEl.innerText = activeOrders.length;
+          badgeEl.style.display = 'inline-block';
+        } else {
+          badgeEl.style.display = 'none';
+        }
+
+        filterOrders();
+      } catch (err) {
+        console.error("Error al cargar pedidos:", err);
+      }
+    }
+
+    function filterOrdersByStatus(status, btn) {
+      orderStatusFilter = status;
+      document.querySelectorAll('.status-filter-btn').forEach(b => {
+        b.className = 'btn btn-secondary btn-sm status-filter-btn';
+      });
+      btn.className = 'btn btn-primary btn-sm status-filter-btn';
+      filterOrders();
+    }
+
+    function filterOrders() {
+      const q = (document.getElementById('order-search-input')?.value || '').toLowerCase().trim();
+      const filtered = allOrders.filter(o => {
+        const matchStatus = orderStatusFilter === 'all' || o.status === orderStatusFilter;
+        const matchQ = !q || 
+                       o.code.toLowerCase().includes(q) || 
+                       o.customer_name.toLowerCase().includes(q) || 
+                       (o.customer_phone && o.customer_phone.includes(q)) ||
+                       (o.items && o.items.some(i => i.product_name.toLowerCase().includes(q)));
+        return matchStatus && matchQ;
+      });
+      renderOrders(filtered);
+    }
+
+    function renderOrders(orders) {
+      const container = document.getElementById('orders-list-container');
+      if (!orders || orders.length === 0) {
+        container.innerHTML = `
+          <div style="text-align:center; padding:50px 20px; background:white; border-radius:var(--radius); border:1px solid var(--border); color:var(--text-muted);">
+            <div style="font-size:36px; margin-bottom:10px;">📦</div>
+            <div style="font-size:1.1rem; font-weight:600; color:var(--secondary);">No hay pedidos en esta vista</div>
+            <p style="font-size:0.85rem; margin-top:4px;">Los pedidos que realicen los clientes en la tienda digital aparecerán aquí automáticamente.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = orders.map(o => {
+        const sInfo = o.status_info || { label: o.status, icon: '📝', badge_class: 'badge-status-confirmado' };
+
+        // Botón de siguiente paso según el estatus
+        let nextActionBtn = '';
+        if (o.status === 'CONFIRMADO') {
+          nextActionBtn = `
+            <button class="btn btn-primary btn-sm next-step-btn" onclick="advanceOrderStatus(${o.id}, 'EMPACADO', 'Empacado por el equipo de bodega')">
+              📦 Marcar como Empacado
+            </button>
+          `;
+        } else if (o.status === 'EMPACADO') {
+          nextActionBtn = `
+            <button class="btn btn-warning btn-sm next-step-btn" style="background:#b45309; color:white;" onclick="advanceOrderStatus(${o.id}, 'CON_REPARTIDOR', 'Entregado al repartidor')">
+              🛵 Asignar / Entregar a Repartidor
+            </button>
+          `;
+        } else if (o.status === 'CON_REPARTIDOR') {
+          nextActionBtn = `
+            <button class="btn btn-primary btn-sm next-step-btn" style="background:#0f766e;" onclick="advanceOrderStatus(${o.id}, 'EN_CAMINO', 'Repartidor en ruta de entrega')">
+              🚚 Poner en Camino
+            </button>
+          `;
+        } else if (o.status === 'EN_CAMINO') {
+          nextActionBtn = `
+            <button class="btn btn-success btn-sm next-step-btn" onclick="advanceOrderStatus(${o.id}, 'ENTREGADO', 'Pedido entregado al cliente')">
+              ✅ Marcar como Entregado
+            </button>
+          `;
+        } else if (o.status === 'ENTREGADO') {
+          nextActionBtn = `
+            <span style="color:#059669; font-weight:700; font-size:0.88rem; display:inline-flex; align-items:center; gap:4px;">
+              🎉 ¡Pedido Entregado con Éxito!
+            </span>
+          `;
+        }
+
+        const itemsHtml = o.items.map(it => `
+          <tr>
+            <td><strong>${it.product_name}</strong> <span class="product-barcode">#${it.barcode}</span></td>
+            <td style="color:#2563eb; font-weight:600;">${it.warehouse_name || 'Almacén ' + it.warehouse_id}</td>
+            <td style="text-align:center; font-weight:700;">${it.quantity} pzs</td>
+            <td style="text-align:right;">$${Number(it.unit_price).toFixed(2)}</td>
+            <td style="text-align:right; font-weight:700;">$${Number(it.subtotal).toFixed(2)}</td>
+          </tr>
+        `).join('');
+
+        return `
+          <div class="order-card">
+            <div class="order-card-header">
+              <div>
+                <span class="order-code">${o.code}</span>
+                <span style="font-size:0.84rem; color:var(--text-muted); margin-left:10px;">Fecha: ${o.created_at}</span>
+                <div style="font-size:0.95rem; font-weight:700; margin-top:4px;">
+                  👤 Cliente: <span style="color:var(--secondary);">${o.customer_name}</span>
+                  ${o.customer_phone ? `<span style="margin-left:8px; font-weight:normal; color:var(--text-muted);">📞 Tel: ${o.customer_phone}</span>` : ''}
+                </div>
+              </div>
+              <div>
+                <span class="status-badge ${sInfo.badge_class}">
+                  ${sInfo.icon} ${sInfo.label}
+                </span>
+              </div>
+            </div>
+
+            <table class="order-items-table">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Bodega que Surtirá</th>
+                  <th style="text-align:center;">Cantidad</th>
+                  <th style="text-align:right;">Precio Unit.</th>
+                  <th style="text-align:right;">Subtotal</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${itemsHtml}
+              </tbody>
+            </table>
+
+            <div class="order-actions-bar">
+              <div>
+                <span style="font-size:0.88rem; color:var(--text-muted);">Total de la orden:</span>
+                <span style="font-size:1.25rem; font-weight:800; color:var(--secondary); margin-left:6px;">
+                  $${Number(o.total).toLocaleString('es-MX', {minimumFractionDigits: 2})} MXN
+                </span>
+              </div>
+              <div style="display:flex; gap:10px; align-items:center;">
+                <button class="btn btn-outline btn-sm" onclick="openChangeStatusModal(${o.id}, '${o.status}', '${o.code}', '${o.customer_name}')">
+                  ⚙️ Cambiar Estatus / Nota
+                </button>
+                ${nextActionBtn}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function advanceOrderStatus(orderId, nextStatus, defaultNote='') {
+      try {
+        const res = await fetch('/api/order/status', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            order_id: orderId,
+            status: nextStatus,
+            notes: defaultNote
+          })
+        });
+        const result = await res.json();
+        if (result.success) {
+          showToast(`Pedido actualizado: ${result.status_label}`, 'success');
+          await loadOrders();
+        } else {
+          showToast(`Error: ${result.error}`, 'error');
+        }
+      } catch (err) {
+        showToast('Error de red al actualizar estatus', 'error');
+      }
+    }
+
+    function openChangeStatusModal(orderId, currentStatus, code, customer) {
+      document.getElementById('edit-order-id').value = orderId;
+      document.getElementById('edit-order-info').innerText = `Pedido ${code}`;
+      document.getElementById('edit-order-customer').innerText = `Cliente: ${customer}`;
+      document.getElementById('edit-order-status').value = currentStatus;
+      document.getElementById('edit-order-notes').value = '';
+      document.getElementById('modal-order-status').classList.add('open');
+    }
+
+    async function submitOrderStatusModal(e) {
+      e.preventDefault();
+      const orderId = parseInt(document.getElementById('edit-order-id').value);
+      const newStatus = document.getElementById('edit-order-status').value;
+      const notes = document.getElementById('edit-order-notes').value.trim();
+
+      try {
+        const res = await fetch('/api/order/status', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            order_id: orderId,
+            status: newStatus,
+            notes: notes
+          })
+        });
+        const result = await res.json();
+        if (result.success) {
+          showToast(`Estatus actualizado a: ${result.status_label}`, 'success');
+          closeModal('modal-order-status');
+          await loadOrders();
+        } else {
+          showToast(`Error: ${result.error}`, 'error');
+        }
+      } catch (err) {
+        showToast('Error de red al actualizar estatus', 'error');
+      }
+    }
+
+    function exportToCSV() {
+      let csv = 'Código,Nombre,Categoría,Stock Almacén 1,Stock Almacén 2,Stock Almacén 3,Stock Total Consolidado,Precio Venta\n';
+      inventoryData.forEach(p => {
+        csv += `"${p.barcode}","${p.name.replace(/"/g, '""')}","${p.category}",${p.stock_alm_1},${p.stock_alm_2},${p.stock_alm_3},${p.total_stock},${p.price}\n`;
+      });
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `Inventario_General_${new Date().toISOString().slice(0,10)}.csv`;
+      link.click();
+    }
+
+    function showToast(msg, type='success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `toast ${type}`;
+      toast.innerText = msg;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.remove();
+      }, 3500);
+    }
+
+    // Inicializar al cargar la página
+    window.onload = loadAllData;
+  </script>
+</body>
+</html>
